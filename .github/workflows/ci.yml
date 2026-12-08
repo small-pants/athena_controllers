@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # rust-toolchain.toml picks stable with rustfmt, clippy and the
+      # riscv32imac target.
+      - name: Install toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      # Plain `cargo` commands at the root act on default-members: the host
+      # crates only, never node firmware.
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Test
+        run: cargo test
+      - name: athena-logic builds no_std for riscv32imac
+        run: cargo build -p athena-logic --target riscv32imac-unknown-none-elf
+
+  # can-sim must build where there is no SocketCAN (slcan only).
+  can-sim:
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build and unit-test can-sim
+        run: cargo test -p can-sim --lib

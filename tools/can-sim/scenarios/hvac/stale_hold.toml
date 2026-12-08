@@ -1,0 +1,39 @@
+description = """
+HVAC brief 4: when HVAC_CMD stops, HVAC flags "command stale, holding"
+within 1.2 s and keeps the last settings. When HVAC_CMD comes back the
+flag clears.
+"""
+nodes = ["OVHD"]
+
+[state.HVAC_CMD]
+set_temperature = "22.0C"
+auto = true
+ac = true
+recirc = true
+upper = true
+fan = "MED"
+
+[[step]]
+at = "0s"
+expect = { message = "HVAC_STATUS", within = "1s", fields = { command_stale_holding = false, safe_default_active = false, auto_applied = true, ac_applied = true, recirc_applied = true } }
+
+[[step]]
+at = "2s"
+silence = "HVAC_CMD"
+
+[[step]]
+at = "2s"
+expect = { message = "HVAC_STATUS", within = "1.2s", fields = { command_stale_holding = true, safe_default_active = false, auto_applied = true, ac_applied = true, recirc_applied = true, off_applied = false } }
+
+# Still holding well after going stale.
+[[step]]
+at = "5s"
+expect = { message = "HVAC_STATUS", within = "500ms", fields = { command_stale_holding = true, safe_default_active = false, auto_applied = true, ac_applied = true, recirc_applied = true, off_applied = false } }
+
+[[step]]
+at = "6s"
+resume = "HVAC_CMD"
+
+[[step]]
+at = "6s"
+expect = { message = "HVAC_STATUS", within = "500ms", fields = { command_stale_holding = false, safe_default_active = false, auto_applied = true } }

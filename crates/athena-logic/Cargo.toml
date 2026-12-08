@@ -1,0 +1,13 @@
+[package]
+name         = "athena-logic"
+version      = "0.1.0"
+description  = "Pure, hardware-free decision logic for the Athena nodes. no_std, host-tested."
+edition.workspace      = true
+rust-version.workspace = true
+
+[dependencies]
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic       = "deny"

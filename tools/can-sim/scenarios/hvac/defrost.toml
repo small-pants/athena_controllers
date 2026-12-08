@@ -1,0 +1,35 @@
+description = """
+HVAC brief 2: DEFROST forces fresh air (RECIRC applied false even though
+RECIRC is selected) and A/C on (even though A/C is not selected), with the
+blower at full. Clearing DEFROST returns to the selections.
+Note: A/C applied is the A/C enable; whether the compressor actually runs
+still depends on its interlocks, so compressor_running isn't checked.
+"""
+nodes = ["OVHD"]
+
+[state.HVAC_CMD]
+set_temperature = "21.0C"
+recirc = true
+upper = true
+lower = true
+fan = "LOW"
+
+[[step]]
+at = "0s"
+expect = { message = "HVAC_STATUS", within = "1s", fields = { defrost_applied = false, recirc_applied = true, ac_applied = false } }
+
+[[step]]
+at = "2s"
+set = { HVAC_CMD = { defrost = true } }
+
+[[step]]
+at = "2s"
+expect = { message = "HVAC_STATUS", within = "500ms", fields = { defrost_applied = true, recirc_applied = false, ac_applied = true, blower_duty = 255, internal_mode = "Defrost" } }
+
+[[step]]
+at = "4s"
+set = { HVAC_CMD = { defrost = false } }
+
+[[step]]
+at = "4s"
+expect = { message = "HVAC_STATUS", within = "500ms", fields = { defrost_applied = false, recirc_applied = true, ac_applied = false } }

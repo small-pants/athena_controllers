@@ -1,0 +1,60 @@
+description = """
+HVAC brief 2: set points outside 15.50-29.50 °C are clamped, and the range
+ends act as MaxCool and MaxHeat. A 15.00 °C command runs MaxCool and a
+31.00 °C one MaxHeat; far-out values do the same and raise no fault.
+HVAC_STATUS has no set-point field, so the clamped value itself (15.50,
+29.50) can't be seen on the bus; athena_hvac's host tests check it.
+"""
+nodes = ["OVHD"]
+
+[state.HVAC_CMD]
+set_temperature = "21.0C"
+auto = true
+upper = true
+lower = true
+fan = "LOW"
+
+[[step]]
+at = "0s"
+expect = { message = "HVAC_STATUS", within = "1s", fields = { internal_mode = "Auto" } }
+
+[[step]]
+at = "2s"
+set = { HVAC_CMD = { set_temperature = "15.00C" } }
+
+[[step]]
+at = "2s"
+expect = { message = "HVAC_STATUS", within = "500ms", fields = { internal_mode = "MaxCool", off_applied = false } }
+
+[[step]]
+at = "4s"
+set = { HVAC_CMD = { set_temperature = "31.00C" } }
+
+[[step]]
+at = "4s"
+expect = { message = "HVAC_STATUS", within = "500ms", fields = { internal_mode = "MaxHeat", off_applied = false } }
+
+[[step]]
+at = "6s"
+set = { HVAC_CMD = { set_temperature = "-40.00C" } }
+
+[[step]]
+at = "6s"
+expect = { message = "HVAC_STATUS", within = "500ms", fields = { internal_mode = "MaxCool" } }
+
+[[step]]
+at = "8s"
+set = { HVAC_CMD = { set_temperature = "100.00C" } }
+
+[[step]]
+at = "8s"
+expect = { message = "HVAC_STATUS", within = "500ms", fields = { internal_mode = "MaxHeat" } }
+
+# And back inside the range.
+[[step]]
+at = "10s"
+set = { HVAC_CMD = { set_temperature = "21.0C" } }
+
+[[step]]
+at = "10s"
+expect = { message = "HVAC_STATUS", within = "500ms", fields = { internal_mode = "Auto" } }

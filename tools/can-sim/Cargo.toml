@@ -1,0 +1,17 @@
+[package]
+name         = "can-sim"
+version      = "0.1.0"
+description  = "Plays Athena CAN nodes, watches the bus and runs scripted bench tests"
+edition.workspace      = true
+rust-version.workspace = true
+
+[dependencies]
+athena-can.workspace = true
+anyhow     = "1"
+clap       = { version = "4", features = ["derive", "env"] }
+serde      = { version = "1", features = ["derive"] }
+toml       = "1"
+serialport = { version = "4", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+socketcan = { version = "4", default-features = false }

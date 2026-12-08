@@ -1,0 +1,35 @@
+description = """
+HVAC brief 4: after HVAC_CMD has been stale for 10 minutes, HVAC drops the
+held settings for the safe default (fan LOW, A/C off, recirc off, AUTO off,
+UPPER and LOWER on) and flags "safe default active". A stale bus never
+turns the system OFF. Takes just over 10 minutes.
+"""
+slow = true
+nodes = ["OVHD"]
+
+[state.HVAC_CMD]
+set_temperature = "23.0C"
+auto = true
+ac = true
+recirc = true
+upper = false
+lower = true
+fan = "HIGH"
+
+[[step]]
+at = "0s"
+expect = { message = "HVAC_STATUS", within = "1s", fields = { safe_default_active = false, auto_applied = true, recirc_applied = true } }
+
+[[step]]
+at = "2s"
+silence = "HVAC_CMD"
+
+# 9 min 55 s of silence: still holding the last settings.
+[[step]]
+at = "9min 57s"
+expect = { message = "HVAC_STATUS", within = "1s", fields = { command_stale_holding = true, safe_default_active = false, auto_applied = true, recirc_applied = true } }
+
+# 10 min 5 s of silence: safe default, still not OFF.
+[[step]]
+at = "10min 7s"
+expect = { message = "HVAC_STATUS", within = "1s", fields = { safe_default_active = true, command_stale_holding = false, off_applied = false, auto_applied = false, ac_applied = false, recirc_applied = false, upper_applied = true, lower_applied = true } }

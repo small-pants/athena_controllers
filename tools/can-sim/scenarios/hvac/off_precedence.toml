@@ -1,0 +1,60 @@
+description = """
+HVAC brief 2: OFF wins over everything. With AUTO, A/C, DEFROST and FAN
+HIGH selected, setting OFF turns the whole system off (blower 0, compressor
+off, every applied flag clear). Clearing OFF brings back the selections
+from before, first DEFROST, then AUTO once DEFROST is cleared.
+"""
+nodes = ["OVHD"]
+
+[state.HVAC_CMD]
+set_temperature = "21.0C"
+auto = true
+ac = true
+defrost = true
+upper = true
+lower = true
+fan = "HIGH"
+
+[[step]]
+at = "0s"
+expect = { message = "HVAC_STATUS", within = "1s", fields = { off_applied = false, defrost_applied = true, ac_applied = true, blower_duty = 255, internal_mode = "Defrost" } }
+
+[[step]]
+at = "2s"
+set = { HVAC_CMD = { off = true } }
+
+[[step]]
+at = "2s"
+expect = { message = "HVAC_STATUS", within = "500ms", fields = { off_applied = true, auto_applied = false, ac_applied = false, recirc_applied = false, defrost_applied = false, upper_applied = false, lower_applied = false, compressor_running = false, blower_duty = 0, internal_mode = "Off" } }
+
+[[step]]
+at = "4s"
+set = { HVAC_CMD = { off = false } }
+
+[[step]]
+at = "4s"
+expect = { message = "HVAC_STATUS", within = "500ms", fields = { off_applied = false, defrost_applied = true, ac_applied = true, blower_duty = 255, internal_mode = "Defrost" } }
+
+[[step]]
+at = "6s"
+set = { HVAC_CMD = { defrost = false } }
+
+[[step]]
+at = "6s"
+expect = { message = "HVAC_STATUS", within = "500ms", fields = { off_applied = false, defrost_applied = false, auto_applied = true, ac_applied = true, internal_mode = "Auto" } }
+
+[[step]]
+at = "8s"
+set = { HVAC_CMD = { off = true } }
+
+[[step]]
+at = "8s"
+expect = { message = "HVAC_STATUS", within = "500ms", fields = { off_applied = true, auto_applied = false, ac_applied = false, blower_duty = 0, internal_mode = "Off" } }
+
+[[step]]
+at = "10s"
+set = { HVAC_CMD = { off = false } }
+
+[[step]]
+at = "10s"
+expect = { message = "HVAC_STATUS", within = "500ms", fields = { off_applied = false, auto_applied = true, ac_applied = true, internal_mode = "Auto" } }

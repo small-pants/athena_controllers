@@ -1,0 +1,24 @@
+description = """
+HVAC brief 4: with no HVAC_CMD since boot, HVAC runs the safe default
+(fan LOW, A/C off, recirc off, AUTO off, UPPER and LOWER on, 21 °C, not
+OFF) and says so. HEARTBEAT every 100 ms, HVAC_STATUS every 200 ms.
+can-sim plays no node here, so nothing sends HVAC_CMD.
+"""
+setup = "Power-cycle the HVAC controller, then start this within a few seconds. No other node may be sending HVAC_CMD."
+nodes = []
+
+[[step]]
+at = "0s"
+expect_heartbeat = { node = "HVAC", within = "1s" }
+
+[[step]]
+at = "0s"
+expect = { message = "HVAC_STATUS", within = "1s", fields = { safe_default_active = true, command_stale_holding = false, off_applied = false, auto_applied = false, ac_applied = false, recirc_applied = false, defrost_applied = false, upper_applied = true, lower_applied = true, compressor_running = false } }
+
+[[step]]
+at = "1s"
+expect_period = { message = "HEARTBEAT_HVAC", period = "100ms", over = "3s", tolerance = "10%" }
+
+[[step]]
+at = "1s"
+expect_period = { message = "HVAC_STATUS", period = "200ms", over = "3s", tolerance = "10%" }

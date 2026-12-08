@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = ["crates/athena-logic", "tools/can-sim"]
+# Host crates only. Node firmware (nodes/*) builds for
+# riscv32imac-unknown-none-elf and is never part of the host test job: list
+# it in `members` but not here.
+default-members = ["crates/athena-logic", "tools/can-sim"]
+
+[workspace.package]
+edition      = "2024"
+rust-version = "1.88"
+
+[workspace.dependencies]
+# Shared Athena CAN message definitions, in their own repo. Pinned by release
+# tag; upgrade by changing the tag deliberately.
+athena-can = { git = "https://github.com/small-pants/athena_can", tag = "athena-can-v0.1.1" }
