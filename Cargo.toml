@@ -1,10 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["crates/athena-logic", "crates/athena-node", "tools/can-sim", "nodes/demo"]
+members = ["crates/athena-io", "crates/athena-logic", "crates/athena-node", "tools/can-sim", "nodes/demo", "nodes/ovhd"]
 # Host crates only. Node firmware (nodes/*) builds for
 # riscv32imac-unknown-none-elf and is never part of the host test job: list
 # it in `members` but not here.
-default-members = ["crates/athena-logic", "crates/athena-node", "tools/can-sim"]
+default-members = ["crates/athena-io", "crates/athena-logic", "crates/athena-node", "tools/can-sim"]
 
 [workspace.package]
 edition      = "2024"

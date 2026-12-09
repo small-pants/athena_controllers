@@ -18,7 +18,18 @@
 //! ```
 //!
 //! Step actions (exactly one per step): `set`, `press`, `silence`, `resume`,
-//! `expect`, `expect_absent`, `expect_heartbeat`, `expect_period`.
+//! `note`, `expect`, `expect_absent`, `expect_heartbeat`, `expect_period`.
+//!
+//! `[[echo]]` makes a played node answer another: every frame of `from`
+//! that arrives copies the listed fields into `to`, which can-sim then
+//! sends at its own rate.
+//!
+//! ```toml
+//! [[echo]]
+//! from = "HVAC_CMD"
+//! to = "HVAC_STATUS"
+//! fields = { off = "off_applied", auto = "auto_applied" }
+//! ```
 
 use std::path::Path;
 
@@ -40,7 +51,17 @@ pub struct Scenario {
     pub sent: Vec<usize>,
     /// Starting values: (message index, signal index, raw).
     pub state: Vec<FieldSet>,
+    pub echo: Vec<Echo>,
     pub steps: Vec<Step>,
+}
+
+/// Copy fields from each received frame of `from` into sent message `to`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Echo {
+    pub from: usize,
+    pub to: usize,
+    /// (signal in `from`, signal in `to`)
+    pub fields: Vec<(usize, usize)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,11 +82,20 @@ pub struct Step {
 #[derive(Clone, Debug)]
 pub enum Action {
     Set(Vec<FieldSet>),
-    Press { msg: usize, sig: usize },
+    Press {
+        msg: usize,
+        sig: usize,
+    },
     Silence(usize),
     Resume(usize),
+    /// Print a line for whoever watches the bench (things can-sim can't
+    /// see, such as lamps).
+    Note(String),
     Expect(Expect),
-    ExpectAbsent { msg: usize, for_ms: u64 },
+    ExpectAbsent {
+        msg: usize,
+        for_ms: u64,
+    },
     ExpectPeriod(ExpectPeriod),
 }
 
@@ -149,6 +179,8 @@ struct RawScenario {
     nodes: Vec<String>,
     #[serde(default)]
     state: toml::Table,
+    #[serde(default)]
+    echo: Vec<toml::Table>,
     #[serde(default, rename = "step")]
     steps: Vec<toml::Table>,
 }
@@ -191,9 +223,14 @@ pub fn parse(text: &str, default_name: &str) -> Result<Scenario> {
         nodes,
         sent,
         state: Vec::new(),
+        echo: Vec::new(),
         steps: Vec::new(),
     };
     sc.state = parse_sets(&sc, &raw.state).context("in [state]")?;
+    for (n, t) in raw.echo.iter().enumerate() {
+        let echo = parse_echo(&sc, t).with_context(|| format!("in echo {}", n + 1))?;
+        sc.echo.push(echo);
+    }
 
     let mut last_at = 0;
     for (n, table) in raw.steps.iter().enumerate() {
@@ -246,6 +283,50 @@ fn parse_sets(sc: &Scenario, table: &toml::Table) -> Result<Vec<FieldSet>> {
         }
     }
     Ok(out)
+}
+
+fn parse_echo(sc: &Scenario, t: &toml::Table) -> Result<Echo> {
+    check_keys(t, &["from", "to", "fields"])?;
+    let from = names::message_index(get_str(t, "from")?)?;
+    let to = names::message_index(get_str(t, "to")?)?;
+    sent_check(sc, to)?;
+    if sc.sent.contains(&from) {
+        bail!(
+            "echo copies from frames another node sends; can-sim itself sends {}",
+            MESSAGES[from].name
+        );
+    }
+    let (fd, td) = (&MESSAGES[from], &MESSAGES[to]);
+    let ft = t
+        .get("fields")
+        .ok_or_else(|| anyhow!("missing \"fields\""))?
+        .as_table()
+        .ok_or_else(|| anyhow!("\"fields\" must be a table of from_field = \"to_field\""))?;
+    if ft.is_empty() {
+        bail!("\"fields\" is empty");
+    }
+    let mut fields = Vec::new();
+    for (fname, v) in ft {
+        let tname = v
+            .as_str()
+            .ok_or_else(|| anyhow!("{fname} must name a field of {}", td.name))?;
+        let fs = names::signal_index(fd, fname)?;
+        let ts = names::signal_index(td, tname)?;
+        if is_auto_field(td, ts) {
+            bail!("{}.{tname} is filled in by can-sim", td.name);
+        }
+        let (a, b) = (&fd.signals[fs], &td.signals[ts]);
+        if a.raw_max() != b.raw_max() || a.values != b.values {
+            bail!(
+                "{}.{fname} and {}.{tname} aren't the same kind of field, so a raw copy \
+                 would change its meaning",
+                fd.name,
+                td.name
+            );
+        }
+        fields.push((fs, ts));
+    }
+    Ok(Echo { from, to, fields })
 }
 
 fn get_str<'a>(t: &'a toml::Table, key: &str) -> Result<&'a str> {
@@ -301,6 +382,7 @@ const ACTIONS: &[&str] = &[
     "press",
     "silence",
     "resume",
+    "note",
     "expect",
     "expect_absent",
     "expect_heartbeat",
@@ -372,6 +454,14 @@ fn parse_step(sc: &Scenario, t: &toml::Table) -> Result<Step> {
             } else {
                 (Action::Resume(msg), text)
             }
+        }
+        "note" => {
+            let text = v
+                .as_str()
+                .ok_or_else(|| anyhow!("note takes a string"))?
+                .trim()
+                .to_string();
+            (Action::Note(text.clone()), format!("note: {text}"))
         }
         "expect" => {
             let t = table()?;
@@ -643,6 +733,69 @@ mod tests {
             press = "HVAC_CMD.off""#)
             .contains("event counters")
         );
+    }
+
+    #[test]
+    fn echo_copies_named_fields_between_matching_signals() {
+        let sc = parse(
+            r#"
+            nodes = ["HVAC"]
+            [[echo]]
+            from = "HVAC_CMD"
+            to = "HVAC_STATUS"
+            fields = { off = "off_applied", ac = "compressor_running" }
+            [[step]]
+            at = "1s"
+            note = "  look at the lamps  "
+            "#,
+            "t",
+        )
+        .unwrap();
+        let cmd = names::message_index("HVAC_CMD").unwrap();
+        let status = names::message_index("HVAC_STATUS").unwrap();
+        assert_eq!(sc.echo.len(), 1);
+        assert_eq!((sc.echo[0].from, sc.echo[0].to), (cmd, status));
+        assert_eq!(sc.echo[0].fields.len(), 2);
+        assert!(matches!(&sc.steps[0].action, Action::Note(t) if t == "look at the lamps"));
+        assert!(!sc.steps[0].action.is_check());
+    }
+
+    #[test]
+    fn echo_mistakes_are_load_errors() {
+        let base = |from: &str, to: &str, fields: &str| {
+            format!(
+                "nodes = [\"HVAC\"]\n[[echo]]\nfrom = \"{from}\"\nto = \"{to}\"\nfields = {fields}\n"
+            )
+        };
+        let e = err(&base(
+            "HVAC_CMD",
+            "HVAC_STATUS",
+            r#"{ off = "of_applied" }"#,
+        ));
+        assert!(e.contains("of_applied"), "{e}");
+        // HVAC_CMD isn't played here.
+        let e = err(&base(
+            "HVAC_STATUS",
+            "HVAC_CMD",
+            r#"{ off_applied = "off" }"#,
+        ));
+        assert!(e.contains("add \"OVHD\" to nodes"), "{e}");
+        // 2-bit FAN into a 1-bit flag.
+        let e = err(&base(
+            "HVAC_CMD",
+            "HVAC_STATUS",
+            r#"{ fan = "off_applied" }"#,
+        ));
+        assert!(e.contains("same kind of field"), "{e}");
+        let e = err(&base("HVAC_CMD", "HVAC_STATUS", "{}"));
+        assert!(e.contains("empty"), "{e}");
+        // Copying from a message can-sim sends itself.
+        let e = err(&base(
+            "HVAC_STATUS",
+            "HVAC_STATUS",
+            r#"{ off_applied = "auto_applied" }"#,
+        ));
+        assert!(e.contains("can-sim itself sends"), "{e}");
     }
 
     #[test]

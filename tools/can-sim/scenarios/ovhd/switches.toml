@@ -1,0 +1,318 @@
+description = """
+Bench test 1 for OVHD (SPEC.md, OVHD table; CAN appendix, OVHD_SWITCHES
+and OVHD_ANALOG): a checklist. After 3 s hands-off (frame rates), every check
+starts at once and passes as soon as OVHD sends that value, so work through the panel in any order;
+each PASS line appears as you go. "invalid" means between positions: hold
+a selector between detents, or lift one of its contact wires.
+can-sim plays PWR at IGNITION so OVHD's lamps are live (with no PWR, OVHD
+is PARKED and every lamp is dark, as SPEC.md requires).
+"""
+setup = "Reset OVHD just before this (the press counters start at 0 at boot). The real PWR must be off the bus."
+nodes = ["PWR"]
+
+[state.HEARTBEAT_PWR]
+power_state = "IGNITION"
+
+[[step]]
+at = "0s"
+expect_heartbeat = { node = "OVHD", within = "3s" }
+
+[[step]]
+at = "0s"
+expect_period = { message = "OVHD_SWITCHES", period = "50ms", over = "2s", tolerance = "10%" }
+
+[[step]]
+at = "0s"
+expect_period = { message = "OVHD_ANALOG", period = "100ms", over = "2s", tolerance = "10%" }
+
+[[step]]
+at = "0s"
+note = "Hands off the panel for 3 s while the frame rates are measured (a change sends an extra frame)."
+
+[[step]]
+at = "3s"
+note = "Move every switch and selector through each position, press PREHEAT, SHORE PWR and REAR DEF once each, and turn PANEL, FLOOD and MAP to both ends. You have 10 minutes."
+
+[[step]]
+at = "3s"
+note = "Hold LIGHTS at TEST: every lamp, every korry legend, the panel backlight and both display backlights at full brightness. DIM: lit lamps at about 25 %. BRT: full."
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { head = "OFF" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { head = "LOW" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { head = "HIGH" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { tail = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { tail = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { fog_front = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { fog_front = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { fog_rear = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { fog_rear = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { drl = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { drl = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { door_lights = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { door_lights = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { engine_cutoff = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { engine_cutoff = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { wash_front = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { wash_front = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { wash_rear = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { wash_rear = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { aux_fuel = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { aux_fuel = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { eng_fan = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { eng_fan = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { wheel_heat = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { wheel_heat = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { mirror_heat = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { mirror_heat = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { eng_fire_lamp = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { eng_fire_lamp = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { agent_squib_lamp = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { agent_squib_lamp = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { agent_disch_lamp = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { agent_disch_lamp = false } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { front_wiper = "PARK" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { front_wiper = "INT" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { front_wiper = "LOW" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { front_wiper = "HIGH" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { front_wiper = "MIST" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { front_wiper = "invalid" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { rear_wiper = "PARK" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { rear_wiper = "INT 1" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { rear_wiper = "INT 2" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { rear_wiper = "ON" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { rear_wiper = "MIST" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { rear_wiper = "invalid" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { fwd_dome = "OFF" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { fwd_dome = "DOOR" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { fwd_dome = "ON" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { fwd_dome = "invalid" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { aft_dome = "OFF" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { aft_dome = "DOOR" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { aft_dome = "ON" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { aft_dome = "invalid" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { intercooler = "OFF" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { intercooler = "LOW" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { intercooler = "HIGH" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { intercooler = "invalid" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { preheat_press_counter = { min = 1 } } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { shore_pwr_eject_press_counter = { min = 1 } } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_SWITCHES", within = "10min", fields = { rear_def_press_counter = { min = 1 } } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_ANALOG", within = "10min", fields = { lights = "BRT" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_ANALOG", within = "10min", fields = { lights = "DIM" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_ANALOG", within = "10min", fields = { lights = "TEST" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_ANALOG", within = "10min", fields = { lights = "invalid" } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_ANALOG", within = "10min", fields = { panel_level = 0 } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_ANALOG", within = "10min", fields = { panel_level = 255 } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_ANALOG", within = "10min", fields = { flood_level = 0 } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_ANALOG", within = "10min", fields = { flood_level = 255 } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_ANALOG", within = "10min", fields = { map_level = 0 } }
+
+[[step]]
+at = "3s"
+expect = { message = "OVHD_ANALOG", within = "10min", fields = { map_level = 255 } }

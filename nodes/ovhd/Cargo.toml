@@ -1,0 +1,38 @@
+[package]
+name         = "athena-ovhd"
+version      = "0.1.0"
+description  = "Overhead panel node (OVHD)"
+edition.workspace      = true
+rust-version.workspace = true
+
+[[bin]]
+name = "athena-ovhd"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+athena-can.workspace = true
+athena-node = { path = "../../crates/athena-node" }
+esp-hal = { version = "~1.0", features = ["defmt", "esp32c6", "unstable"] }
+esp-rtos = { version = "0.2", features = ["defmt", "embassy", "esp32c6"] }
+esp-bootloader-esp-idf = { version = "0.4", features = ["defmt", "esp32c6"] }
+embassy-executor = { version = "0.9", features = ["defmt"] }
+embassy-time = { version = "0.5", features = ["defmt"] }
+embassy-sync = { version = "0.7", features = ["defmt"] }
+defmt = "1"
+defmt-rtt = "1"
+athena-logic = { path = "../../crates/athena-logic" }
+athena-io = { path = "../../crates/athena-io" }
+embassy-embedded-hal = { version = "0.5", default-features = false }
+embassy-futures = "0.1"
+embedded-hal = "1"
+embedded-hal-bus = "0.3"
+embedded-graphics = "0.8"
+mipidsi = "0.10"
+static_cell = "2"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic       = "deny"

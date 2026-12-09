@@ -1,0 +1,90 @@
+description = """
+OVHD with a stand-in HVAC (SPEC.md, OVHD: "the lit legend follows
+HVAC_STATUS, not the press"; Safety: "HVAC_STATUS lost → HVAC korries go
+dark; CABIN shows dashes"). can-sim plays HVAC: every HVAC_CMD that OVHD
+sends is copied into HVAC_STATUS as if HVAC had applied it, so the
+legends should follow the presses within about 0.3 s. can-sim checks
+OVHD's HVAC_CMD; the NOTE lines say what to look for on the panel.
+"""
+setup = "OVHD powered on the bench with can-sim's adapter; the real HVAC and PWR controllers must be off the bus."
+# PWR at IGNITION so OVHD isn't PARKED (which keeps every lamp dark).
+nodes = ["HVAC", "PWR"]
+
+[state.HEARTBEAT_PWR]
+power_state = "IGNITION"
+
+# CABIN should read 72 °F.
+[state.HVAC_STATUS]
+cabin_temperature = "22.2C"
+
+[[echo]]
+from = "HVAC_CMD"
+to = "HVAC_STATUS"
+fields = { off = "off_applied", auto = "auto_applied", ac = "ac_applied", recirc = "recirc_applied", defrost = "defrost_applied", upper = "upper_applied", lower = "lower_applied" }
+
+# A/C COMP follows A/C here (the real HVAC also needs the pressure switch
+# and evaporator limits).
+[[echo]]
+from = "HVAC_CMD"
+to = "HVAC_STATUS"
+fields = { ac = "compressor_running" }
+
+[[step]]
+at = "0s"
+expect_heartbeat = { node = "OVHD", within = "2s" }
+
+[[step]]
+at = "0s"
+expect = { message = "HVAC_CMD", within = "1s" }
+
+[[step]]
+at = "0s"
+expect_period = { message = "HVAC_CMD", period = "100ms", over = "3s", tolerance = "10%" }
+
+[[step]]
+at = "0s"
+note = "Hands off the panel for 3 s while HVAC_CMD's rate is measured."
+
+[[step]]
+at = "3s"
+note = "CABIN reads 72; SET reads the stored set point. Press AUTO, A/C, RECIRC, DEFROST, UPPER and LOWER: each legend follows its press. A/C COMP lights with A/C."
+
+[[step]]
+at = "3s"
+note = "Then, within 20 s, press HVAC OFF: the amber OFF legend lights and every other HVAC legend and A/C COMP go dark."
+
+[[step]]
+at = "3s"
+expect = { message = "HVAC_CMD", within = "20s", fields = { off = true } }
+
+[[step]]
+at = "25s"
+note = "Within 20 s, press AUTO: OFF goes out and AUTO lights (pressing AUTO while off turns the system back on)."
+
+[[step]]
+at = "25s"
+expect = { message = "HVAC_CMD", within = "20s", fields = { off = false, auto = true } }
+
+[[step]]
+at = "47s"
+note = "HVAC_STATUS stops now. Within about 1.5 s every HVAC legend and A/C COMP go dark and CABIN shows dashes; SET still shows the set point."
+
+[[step]]
+at = "47s"
+silence = "HVAC_STATUS"
+
+[[step]]
+at = "48s"
+expect = { message = "HVAC_CMD", within = "1s" }
+
+[[step]]
+at = "57s"
+note = "HVAC_STATUS is back: the legends and CABIN return."
+
+[[step]]
+at = "57s"
+resume = "HVAC_STATUS"
+
+[[step]]
+at = "60s"
+expect = { message = "HVAC_CMD", within = "1s", fields = { off = false, auto = true } }

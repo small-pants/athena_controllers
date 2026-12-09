@@ -7,7 +7,7 @@
 //! hundredths. Results are rounded to nearest (halves away from zero).
 
 /// `n / d` rounded to nearest, halves away from zero. `d` must not be 0.
-const fn div_round(n: i64, d: i64) -> i64 {
+pub const fn div_round(n: i64, d: i64) -> i64 {
     let (n, d) = if d < 0 { (-n, -d) } else { (n, d) };
     if n >= 0 {
         (n + d / 2) / d

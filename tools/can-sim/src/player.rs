@@ -54,6 +54,8 @@ pub struct Player {
     results: Vec<CheckResult>,
     /// Latest fields seen per message index, for failure details.
     last_seen: HashMap<usize, (u64, Vec<(usize, u64)>)>,
+    /// `note` steps reached and not yet taken by the runner.
+    notes: Vec<String>,
 }
 
 impl Player {
@@ -75,6 +77,7 @@ impl Player {
             active: Vec::new(),
             results: Vec::new(),
             last_seen: HashMap::new(),
+            notes: Vec::new(),
         }
     }
 
@@ -84,6 +87,11 @@ impl Player {
 
     pub fn results(&self) -> &[CheckResult] {
         &self.results
+    }
+
+    /// Notes reached since the last call, for the runner to print.
+    pub fn take_notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notes)
     }
 
     pub fn passed(&self) -> bool {
@@ -184,6 +192,7 @@ impl Player {
                     self.sched.resume(slot, now);
                 }
             }
+            Action::Note(text) => self.notes.push(text),
             Action::Expect(e) => {
                 let deadline = now + e.within_ms;
                 self.active.push(begin(Watch::Expect(e), deadline));
@@ -214,6 +223,7 @@ impl Player {
         let Ok(fields) = codec::decode(&MESSAGES[msg], frame.bytes()) else {
             return;
         };
+        self.echo(msg, &fields);
         self.last_seen.insert(msg, (now, fields.clone()));
 
         let mut finished = Vec::new();
@@ -251,6 +261,23 @@ impl Player {
         for (k, outcome, detail) in finished.into_iter().rev() {
             let a = self.active.remove(k);
             self.record(&a, outcome, detail);
+        }
+    }
+
+    /// Copy fields of a received frame into the messages that echo it.
+    fn echo(&mut self, msg: usize, fields: &[(usize, u64)]) {
+        for e in self.sc.echo.clone().iter().filter(|e| e.from == msg) {
+            let Some(slot) = self.slot(e.to) else {
+                continue;
+            };
+            for &(from, to) in &e.fields {
+                if let Some(&(_, raw)) = fields.iter().find(|(i, _)| *i == from)
+                    && self.raw[slot][to] != raw
+                {
+                    self.raw[slot][to] = raw;
+                    self.sched.changed(slot);
+                }
+            }
         }
     }
 
@@ -514,6 +541,54 @@ mod tests {
         let c = cmd(&p.tick(1060)).unwrap();
         assert_eq!((c.off, c.sequence), (true, 1));
         assert!(p.is_done());
+    }
+
+    #[test]
+    fn echo_copies_received_fields_into_the_next_frame() {
+        let sc = parse(
+            r#"nodes = ["HVAC"]
+            [[echo]]
+            from = "HVAC_CMD"
+            to = "HVAC_STATUS"
+            fields = { off = "off_applied", ac = "compressor_running" }
+            [[step]]
+            at = "300ms"
+            note = "watch the A/C COMP lamp""#,
+            "t",
+        )
+        .unwrap();
+        let mut p = Player::new(sc, 0);
+        let st = |fs: &[CanFrame]| {
+            fs.iter()
+                .find(|f| f.id == 0x401)
+                .map(|f| HvacStatus::decode(f.bytes()).unwrap())
+        };
+        let s = st(&p.tick(0)).unwrap();
+        assert!(!s.off && !s.compressor_running);
+        let cmd = athena_can::hvac::HvacCmd {
+            set_temp_cc: 2111,
+            off: true,
+            auto: false,
+            ac: true,
+            recirc: false,
+            defrost: false,
+            upper: false,
+            lower: false,
+            fan: athena_can::Fan::Auto,
+            sequence: 0,
+        };
+        p.on_frame(&cmd.encode().into(), 50);
+        assert!(
+            st(&p.tick(100)).is_none(),
+            "HVAC_STATUS keeps its own 200 ms rate"
+        );
+        let s = st(&p.tick(200)).unwrap();
+        assert!(s.off && s.compressor_running);
+        assert!(p.take_notes().is_empty());
+        p.tick(300);
+        assert_eq!(p.take_notes(), vec!["watch the A/C COMP lamp".to_string()]);
+        assert!(p.take_notes().is_empty());
+        assert!(p.passed());
     }
 
     #[test]

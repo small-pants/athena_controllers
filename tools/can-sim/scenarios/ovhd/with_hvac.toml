@@ -1,0 +1,45 @@
+description = """
+Bench test 3 for OVHD, with the real HVAC controller on the bus (SPEC.md,
+OVHD: HVAC OFF "toggles the whole climate system off or on ... The amber
+legend follows HVAC_STATUS"). Pressing HVAC OFF on the panel must turn the
+system off (HVAC_STATUS OFF applied) and light the OFF legend; pressing it
+again turns it back on. can-sim plays PWR at IGNITION so OVHD's lamps are
+live.
+"""
+setup = "OVHD and the HVAC controller on the bus with can-sim's adapter, both running; the climate system on (OFF legend dark). The real PWR must be off the bus."
+nodes = ["PWR"]
+
+[state.HEARTBEAT_PWR]
+power_state = "IGNITION"
+
+[[step]]
+at = "0s"
+expect_heartbeat = { node = "OVHD", within = "3s" }
+
+[[step]]
+at = "0s"
+expect_heartbeat = { node = "HVAC", within = "3s" }
+
+[[step]]
+at = "0s"
+expect = { message = "HVAC_STATUS", within = "3s", fields = { off_applied = false } }
+
+[[step]]
+at = "3s"
+note = "Within 20 s, press HVAC OFF: the blower stops and the amber OFF legend lights."
+
+[[step]]
+at = "3s"
+expect = { message = "HVAC_CMD", within = "20s", fields = { off = true } }
+
+[[step]]
+at = "3s"
+expect = { message = "HVAC_STATUS", within = "20s", fields = { off_applied = true, blower_duty = 0 } }
+
+[[step]]
+at = "25s"
+note = "Within 20 s, press HVAC OFF again: the system comes back on and the OFF legend goes dark."
+
+[[step]]
+at = "25s"
+expect = { message = "HVAC_STATUS", within = "20s", fields = { off_applied = false } }

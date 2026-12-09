@@ -163,10 +163,22 @@ Each `[[step]]` has `at` and exactly one action:
 | `set = { MSG = { field = value, ... } }` | Change fields. Messages sent "on change" go out at once as well as on their period. |
 | `press = "MSG.field"` | Add one to an event counter (wraps 15 → 0). |
 | `silence = "MSG"` / `resume = "MSG"` | Stop / restart sending a message (stale testing). Resume sends at once. |
+| `note = "text"` | Print the text for whoever is at the bench (things can-sim can't see, such as lamps). |
 | `expect = { message = "MSG", within = "500ms", fields = { ... } }` | Pass when a frame of MSG with all those field values arrives within the time. A field can also be a range: `cabin_temperature = { min = "20C", max = "22C" }`. |
 | `expect_absent = { message = "MSG", for = "2s" }` | Pass if no frame of MSG arrives for that long. |
 | `expect_heartbeat = { node = "HVAC", within = "3s", reset_reason = "watchdog" }` | `expect` on that node's HEARTBEAT; any other keys are heartbeat fields. |
 | `expect_period = { message = "MSG", period = "100ms", over = "3s", tolerance = "10%" }` | Pass if the mean interval is within tolerance and no gap reaches two periods. |
+
+A played node can answer another with `[[echo]]`: every frame of `from`
+that arrives copies the listed fields into `to`, which can-sim sends at its
+own rate. Both fields must be the same kind (same width and values).
+
+```toml
+[[echo]]
+from = "HVAC_CMD"
+to = "HVAC_STATUS"
+fields = { off = "off_applied", auto = "auto_applied" }
+```
 
 Durations: `500ms`, `1.5s`, `10min`, `10min 5s`. can-sim fills in sequence
 counters, and a heartbeat's node id and uptime, itself; a scenario can't set
@@ -200,6 +212,18 @@ To run them against the real controller on the bench:
    command).
 4. Add `--include-slow` for the 10-minute safe-default test.
 
+## OVHD scenarios
+
+`scenarios/ovhd/` is the overhead panel's bench test (nodes/ovhd/README.md).
+can-sim plays PWR at IGNITION in each: with no PWR heartbeat OVHD counts as
+PARKED and keeps every lamp dark, as SPEC.md requires.
+
+| File | Checks |
+|---|---|
+| `hvac_loop.toml` | can-sim also plays HVAC, echoing every HVAC_CMD into HVAC_STATUS, so the korry legends follow the presses; checks HVAC_CMD every 100 ms and the OFF/AUTO presses, then stops HVAC_STATUS for 10 s (legends dark, CABIN dashes). NOTE lines say what to look at. |
+| `with_hvac.toml` | With the real HVAC controller: pressing HVAC OFF turns the system off (HVAC_STATUS OFF applied, blower 0) and back on. |
+| `switches.toml` | A checklist of 70 checks: every position of every switch and selector, "invalid" between positions, the three press counters, LIGHTS and the pot ends. All start together after 3 s and pass as you go, in any order (10 minutes). |
+
 ## Tests
 
 ```sh
@@ -209,7 +233,8 @@ cargo test -p can-sim
 Unit tests cover the scenario parser (good and bad files), the scheduler on
 a fake clock (periods, on-change sends, silence and resume), expectation
 matching, value parsing, the slcan and candump formats, and the monitor
-table. `tests/e2e.rs` plays every shipped HVAC scenario over the `mem` bus
-against a small fake HVAC that follows the brief (the 10-minute one runs on
-a fake clock), checks that a deliberately broken fake fails, and checks the
-binary's exit codes.
+table. `tests/e2e.rs` plays every shipped scenario over the `mem` bus on a fake
+clock: the HVAC ones against a small fake HVAC that follows the brief
+(including the 10-minute one), the OVHD ones against a fake OVHD that works
+the controls on cue. It also checks that a deliberately broken fake fails,
+and the binary's exit codes.

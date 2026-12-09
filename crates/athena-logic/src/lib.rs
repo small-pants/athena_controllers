@@ -11,6 +11,7 @@
 pub mod analog;
 pub mod debounce;
 pub mod max_on;
+pub mod ovhd;
 pub mod pot;
 pub mod schedule;
 pub mod selector;

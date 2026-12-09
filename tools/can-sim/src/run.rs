@@ -191,6 +191,9 @@ pub fn play_one(bus: &mut dyn Bus, sc: Scenario) -> Result<Player> {
         for f in p.tick(now()) {
             bus.send(&f)?;
         }
+        for note in p.take_notes() {
+            println!("  [{:>8}] NOTE {note}", fmt_ms(now()));
+        }
         while shown < p.results().len() {
             let r = &p.results()[shown];
             let mark = if r.outcome == Outcome::Pass {

@@ -32,6 +32,12 @@ pub fn receiver() -> Option<Receiver<'static, CriticalSectionRawMutex, PowerStat
     POWER_STATE.receiver()
 }
 
+/// The power state to act on now (also published on `POWER_STATE` each
+/// heartbeat).
+pub fn state() -> PowerState {
+    current(super::now_ms()).0
+}
+
 /// On PWR: the power state its logic decided. Ignored on other nodes.
 pub fn set_own(state: PowerState) {
     TRACKER.lock(|t| t.borrow_mut().set_own(state));

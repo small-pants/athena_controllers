@@ -1,6 +1,7 @@
-//! End to end: every shipped HVAC scenario, played over the in-process bus
-//! against a small fake HVAC that follows SPEC.md's HVAC brief, on a fake
-//! clock (so the 10-minute hold runs in well under a second).
+//! End to end: every shipped scenario, played over the in-process bus on a
+//! fake clock (so the 10-minute hold runs in well under a second). HVAC
+//! scenarios run against a small fake HVAC that follows SPEC.md's HVAC
+//! brief; OVHD scenarios against a fake OVHD whose driver presses on cue.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -261,15 +262,29 @@ fn setpoint_clamp() {
     assert_passes("setpoint_clamp.toml");
 }
 
-#[test]
-fn every_shipped_scenario_is_tested_here() {
-    let mut files: Vec<String> = std::fs::read_dir(scenario_dir())
+fn shipped(dir: &str) -> Vec<String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("scenarios")
+        .join(dir);
+    let mut files: Vec<String> = std::fs::read_dir(dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     files.sort();
+    files
+}
+
+#[test]
+fn every_shipped_scenario_is_tested_here() {
+    let mut dirs: Vec<String> =
+        std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("scenarios"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+    dirs.sort();
+    assert_eq!(dirs, ["hvac", "ovhd"]);
     assert_eq!(
-        files,
+        shipped("hvac"),
         [
             "boot.toml",
             "defrost.toml",
@@ -279,6 +294,121 @@ fn every_shipped_scenario_is_tested_here() {
             "stale_hold.toml"
         ]
     );
+    assert_eq!(
+        shipped("ovhd"),
+        ["hvac_loop.toml", "switches.toml", "with_hvac.toml"]
+    );
+}
+
+/// OVHD as the scenario's notes ask the driver to work it: HVAC_CMD every
+/// 100 ms, OFF pressed at 10 s, AUTO at 30 s (which clears OFF). Records the
+/// HVAC_STATUS frames it gets back.
+struct FakeOvhd {
+    bus: MemBus,
+    cmd: HvacCmd,
+    next_cmd: u64,
+    next_heartbeat: u64,
+    status: Vec<(u64, HvacStatus)>,
+}
+
+impl FakeOvhd {
+    fn tick(&mut self, now: u64) {
+        if now == 10_000 {
+            self.cmd.off = true;
+        }
+        if now == 30_000 {
+            self.cmd.off = false;
+            self.cmd.auto = true;
+        }
+        if now >= self.next_cmd {
+            self.bus.send(&self.cmd.encode().into()).unwrap();
+            self.cmd.sequence = (self.cmd.sequence + 1) & 0x0F;
+            self.next_cmd = now + 100;
+        }
+        if now >= self.next_heartbeat {
+            let hb = Heartbeat {
+                node: Node::Ovhd,
+                power_state: PowerState::Ignition,
+                reset_reason: ResetReason::PowerOn,
+                uptime_s: (now / 1000) as u32,
+                fw_major: 0,
+                fw_minor: 1,
+                fault_count: 0,
+            };
+            self.bus.send(&hb.encode().into()).unwrap();
+            self.next_heartbeat = now + 100;
+        }
+        while let Some(f) = self.bus.recv(Duration::ZERO).unwrap() {
+            if f.std_id() == Some(ids::HVAC_STATUS) {
+                self.status
+                    .push((now, HvacStatus::decode(f.bytes()).unwrap()));
+            }
+        }
+    }
+}
+
+#[test]
+fn ovhd_hvac_loop() {
+    let sc = scenario::load(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("scenarios/ovhd/hvac_loop.toml"),
+    )
+    .unwrap();
+    let hub = MemHub::new();
+    let mut sim = hub.endpoint();
+    let mut ovhd = FakeOvhd {
+        bus: hub.endpoint(),
+        cmd: HvacCmd {
+            set_temp_cc: 2111,
+            off: false,
+            auto: false,
+            ac: true,
+            recirc: false,
+            defrost: false,
+            upper: true,
+            lower: false,
+            fan: Fan::Auto,
+            sequence: 0,
+        },
+        next_cmd: 0,
+        next_heartbeat: 0,
+        status: Vec::new(),
+    };
+    let mut p = Player::new(sc, 0);
+    let mut now = 0;
+    while !p.is_done() {
+        for f in p.tick(now) {
+            sim.send(&f).unwrap();
+        }
+        ovhd.tick(now);
+        while let Some(f) = sim.recv(Duration::ZERO).unwrap() {
+            p.on_frame(&f, now);
+        }
+        now += 1;
+        assert!(now < 120_000, "never finished");
+    }
+    assert!(p.passed(), "{}", report("hvac_loop", p.results()));
+    let at = |t: u64| {
+        ovhd.status
+            .iter()
+            .rev()
+            .find(|(s, _)| *s <= t)
+            .map(|(_, st)| *st)
+    };
+    // The echo: A/C and UPPER applied, compressor running, cabin 22.2 °C.
+    let s = at(5_000).unwrap();
+    assert!(s.ac && s.upper && !s.off && s.compressor_running);
+    assert_eq!(s.cabin_temp_cc, Some(2220));
+    assert!(at(15_000).unwrap().off);
+    let s = at(35_000).unwrap();
+    assert!(!s.off && s.auto);
+    // Silenced from 47 s to 57 s.
+    assert!(
+        !ovhd
+            .status
+            .iter()
+            .any(|(t, _)| (47_001..57_000).contains(t))
+    );
+    assert!(ovhd.status.iter().any(|(t, _)| *t >= 57_000));
 }
 
 #[test]
@@ -403,4 +533,141 @@ fn load_errors_and_missing_adapters_are_errors_not_panics() {
         stderr.contains("can't open serial port") && !stderr.contains("panicked"),
         "{stderr}"
     );
+}
+
+/// The switch checklist: a fake OVHD that, one after another, sends a frame
+/// with exactly what each check asks for (and its heartbeat and periodic
+/// frames), so every check in the file is reachable and the checklist
+/// passes once the driver has worked every control.
+#[test]
+fn ovhd_switch_checklist() {
+    use can_sim::codec;
+    use can_sim::scenario::{Action, Matcher};
+
+    let sc =
+        scenario::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("scenarios/ovhd/switches.toml"))
+            .unwrap();
+    // The frames the driver's actions would produce, in file order.
+    let mut wanted: Vec<CanFrame> = Vec::new();
+    for step in &sc.steps {
+        if let Action::Expect(e) = &step.action
+            && !athena_can::MESSAGES[e.msg].name.starts_with("HEARTBEAT")
+        {
+            let def = &athena_can::MESSAGES[e.msg];
+            let mut raw = vec![0u64; def.signals.len()];
+            for m in &e.fields {
+                raw[m.sig] = match &m.matcher {
+                    Matcher::Eq(v) => *v,
+                    Matcher::Range { min, .. } => min.unwrap_or(0.0) as u64,
+                };
+            }
+            wanted.extend(codec::encode_all(def, &raw));
+        }
+    }
+    assert_eq!(wanted.len(), 70);
+    let resting = |id: u16| {
+        let def = athena_can::message_def(id).unwrap();
+        codec::encode_all(def, &vec![0; def.signals.len()])
+    };
+    let hub = MemHub::new();
+    let mut sim = hub.endpoint();
+    let mut ovhd = hub.endpoint();
+    let mut p = Player::new(sc, 0);
+    let mut pwr_ignition = false;
+    let mut now = 0;
+    while !p.is_done() {
+        for f in p.tick(now) {
+            sim.send(&f).unwrap();
+        }
+        // Periodic frames, then one driver action every 20 ms.
+        if now % 50 == 0 {
+            for f in resting(ids::OVHD_SWITCHES) {
+                ovhd.send(&f).unwrap();
+            }
+        }
+        if now % 100 == 0 {
+            for f in resting(ids::OVHD_ANALOG) {
+                ovhd.send(&f).unwrap();
+            }
+            let hb = Heartbeat {
+                node: Node::Ovhd,
+                power_state: PowerState::Ignition,
+                reset_reason: ResetReason::PowerOn,
+                uptime_s: (now / 1000) as u32,
+                fw_major: 0,
+                fw_minor: 1,
+                fault_count: 0,
+            };
+            ovhd.send(&hb.encode().into()).unwrap();
+        }
+        if now >= 3_000
+            && now % 20 == 10
+            && let Some(f) = wanted.get(((now - 3_000) / 20) as usize)
+        {
+            ovhd.send(f).unwrap();
+        }
+        while let Some(f) = ovhd.recv(Duration::ZERO).unwrap() {
+            if f.std_id() == Some(ids::HEARTBEAT_BASE + Node::Pwr.id() as u16) {
+                pwr_ignition =
+                    Heartbeat::decode(f.bytes()).unwrap().power_state == PowerState::Ignition;
+            }
+        }
+        while let Some(f) = sim.recv(Duration::ZERO).unwrap() {
+            p.on_frame(&f, now);
+        }
+        now += 1;
+        assert!(now < 11 * 60 * 1000, "never finished");
+    }
+    assert!(p.passed(), "{}", report("switches", p.results()));
+    assert!(
+        now < 5_000,
+        "every check passed as soon as it could: {now} ms"
+    );
+    assert!(pwr_ignition, "can-sim plays PWR at IGNITION");
+}
+
+/// Bench test 3: the fake OVHD (OFF at 10 s, AUTO at 30 s) and the fake
+/// HVAC together.
+#[test]
+fn ovhd_with_hvac() {
+    let sc = scenario::load(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("scenarios/ovhd/with_hvac.toml"),
+    )
+    .unwrap();
+    let hub = MemHub::new();
+    let mut sim = hub.endpoint();
+    let mut hvac = FakeHvac::new(hub.endpoint(), Bug::None);
+    let mut ovhd = FakeOvhd {
+        bus: hub.endpoint(),
+        cmd: HvacCmd {
+            set_temp_cc: 2111,
+            off: false,
+            auto: true,
+            ac: false,
+            recirc: false,
+            defrost: false,
+            upper: true,
+            lower: false,
+            fan: Fan::Auto,
+            sequence: 0,
+        },
+        next_cmd: 0,
+        next_heartbeat: 0,
+        status: Vec::new(),
+    };
+    let mut p = Player::new(sc, 0);
+    let mut now = 0;
+    while !p.is_done() {
+        for f in p.tick(now) {
+            sim.send(&f).unwrap();
+        }
+        ovhd.tick(now);
+        hvac.tick(now);
+        while let Some(f) = sim.recv(Duration::ZERO).unwrap() {
+            p.on_frame(&f, now);
+        }
+        now += 1;
+        assert!(now < 120_000, "never finished");
+    }
+    assert!(p.passed(), "{}", report("with_hvac", p.results()));
 }

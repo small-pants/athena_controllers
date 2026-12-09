@@ -5,9 +5,11 @@ W123 300TD restomod. [SPEC.md](SPEC.md) is the brief.
 
 ```
 SPEC.md
-crates/athena-logic/   pure decision logic, no_std, host-tested
+crates/athena-io/      shared panel drivers: MCP23017, PCA9685, seven-segment readouts
+crates/athena-logic/   pure decision logic, no_std, host-tested (OVHD in athena_logic::ovhd)
 crates/athena-node/    shared node plumbing: CAN, heartbeat, faults, watchdog, settings
 nodes/demo/            demo node (id 15) proving athena-node on a devkit
+nodes/ovhd/            overhead panel node (pin map provisional: nodes/ovhd/PINS.md)
 tools/can-sim/         laptop program: play nodes, watch the bus, scripted tests
 ```
 
@@ -24,9 +26,9 @@ Needs the Rust toolchain from `rust-toolchain.toml` (stable, plus the
 riscv32imac target; rustup installs it on first use).
 
 ```sh
-cargo test                     # host: athena-logic, athena-node's pure parts, can-sim
+cargo test                     # host: athena-io, athena-logic, athena-node's pure parts, can-sim
 cargo clippy --all-targets -- -D warnings
-cargo clippy -p athena-node -p athena-demo --target riscv32imac-unknown-none-elf -- -D warnings
+cargo clippy -p athena-node -p athena-demo -p athena-ovhd --target riscv32imac-unknown-none-elf -- -D warnings
 ```
 
 `cargo` at the root acts on `default-members`, which lists host crates only;

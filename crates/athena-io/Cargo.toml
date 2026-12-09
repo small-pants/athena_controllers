@@ -1,0 +1,18 @@
+[package]
+name         = "athena-io"
+version      = "0.1.0"
+description  = "Shared panel drivers for the Athena nodes: MCP23017 inputs, PCA9685 lamps, seven-segment readouts. no_std, host-tested."
+edition.workspace      = true
+rust-version.workspace = true
+
+[dependencies]
+embedded-hal-async = "1"
+embedded-graphics = "0.8"
+
+[dev-dependencies]
+embassy-futures = "0.1"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic       = "deny"

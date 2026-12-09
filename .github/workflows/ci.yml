@@ -25,8 +25,8 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Test
         run: cargo test
-      - name: athena-logic builds no_std for riscv32imac
-        run: cargo build -p athena-logic --target riscv32imac-unknown-none-elf
+      - name: athena-logic and athena-io build no_std for riscv32imac
+        run: cargo build -p athena-logic -p athena-io --target riscv32imac-unknown-none-elf
 
   firmware:
     runs-on: ubuntu-latest
@@ -36,9 +36,9 @@ jobs:
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Clippy (ESP32-C6)
-        run: cargo clippy -p athena-node -p athena-demo --target riscv32imac-unknown-none-elf -- -D warnings
-      - name: Build nodes/demo
-        run: cargo build -p athena-demo --release --target riscv32imac-unknown-none-elf
+        run: cargo clippy -p athena-node -p athena-demo -p athena-ovhd --target riscv32imac-unknown-none-elf -- -D warnings
+      - name: Build nodes/demo and nodes/ovhd
+        run: cargo build -p athena-demo -p athena-ovhd --release --target riscv32imac-unknown-none-elf
       - name: Check the hang and panic variants
         run: cargo check -p athena-demo --target riscv32imac-unknown-none-elf --features hang,panic
 

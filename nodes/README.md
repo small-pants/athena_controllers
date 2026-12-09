@@ -6,4 +6,5 @@ One firmware crate per ESP32-C6 node (OVHD, CNSL, ENG, PWR), built for
 
 Each node has its own `.cargo/config.toml` (target and probe-rs runner with
 its `partitions.csv`), `build.rs` (linker scripts) and calls
-`athena_node::hw::start`. nodes/demo is the template.
+`athena_node::hw::start`. nodes/demo is the template; nodes/ovhd is the
+first real node.
