@@ -28,6 +28,20 @@ jobs:
       - name: athena-logic builds no_std for riscv32imac
         run: cargo build -p athena-logic --target riscv32imac-unknown-none-elf
 
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy (ESP32-C6)
+        run: cargo clippy -p athena-node -p athena-demo --target riscv32imac-unknown-none-elf -- -D warnings
+      - name: Build nodes/demo
+        run: cargo build -p athena-demo --release --target riscv32imac-unknown-none-elf
+      - name: Check the hang and panic variants
+        run: cargo check -p athena-demo --target riscv32imac-unknown-none-elf --features hang,panic
+
   # can-sim must build where there is no SocketCAN (slcan only).
   can-sim:
     strategy:

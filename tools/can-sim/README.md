@@ -85,7 +85,9 @@ A live table, redrawn four times a second: one row per message ID with its
 latest fields, measured period, frame count, and **STALE** when the message
 is overdue by the spec's rule (5 periods, at least 500 ms; HVAC_CMD 1 s),
 taken from athena-can. Heartbeats get their own table: node, power state,
-reset reason, uptime, firmware version and active fault count. Unknown IDs
+reset reason, uptime, firmware version and active fault count; a
+heartbeat from a node id athena-can doesn't name (0x708-0x7FF, such as the
+demo node's 0x70F) is decoded too and shows as `node <id>`. Unknown IDs
 and frames that fail to decode are listed with counts; nothing is dropped
 silently. With output piped to a file, it prints one decoded line per frame
 instead.

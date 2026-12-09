@@ -6,6 +6,7 @@ edition.workspace      = true
 rust-version.workspace = true
 
 [dependencies]
+athena-can.workspace = true
 
 [lints.clippy]
 unwrap_used = "deny"

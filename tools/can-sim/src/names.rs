@@ -72,6 +72,35 @@ pub fn signal(def: &'static MessageDef, name: &str) -> Result<&'static Signal> {
     Ok(&def.signals[signal_index(def, name)?])
 }
 
+/// The definition for a frame ID: an athena-can message, or a HEARTBEAT
+/// from a node id athena-can doesn't name (0x708-0x7FF, e.g. a test node),
+/// which has the same layout as every heartbeat and shows as
+/// `HEARTBEAT_<id>`.
+pub fn message_by_id(id: u16) -> Option<&'static MessageDef> {
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+
+    if let Some(def) = athena_can::message_def(id) {
+        return Some(def);
+    }
+    if !(0x701..=0x7FF).contains(&id) {
+        return None;
+    }
+    static OTHERS: Mutex<BTreeMap<u16, &'static MessageDef>> = Mutex::new(BTreeMap::new());
+    let mut others = OTHERS.lock().unwrap_or_else(|e| e.into_inner());
+    let def = others.entry(id).or_insert_with(|| {
+        let n = id - athena_can::ids::HEARTBEAT_BASE;
+        // At most 248 of these, made once each: leaking is fine.
+        Box::leak(Box::new(MessageDef {
+            id,
+            name: Box::leak(format!("HEARTBEAT_{n}").into_boxed_str()),
+            sender: Box::leak(format!("node {n}").into_boxed_str()),
+            ..athena_can::heartbeat::def(athena_can::Node::Unknown)
+        }))
+    });
+    Some(*def)
+}
+
 /// `MESSAGE.field` → (message index, signal index).
 pub fn qualified(path: &str) -> Result<(usize, usize)> {
     let Some((m, s)) = path.split_once('.') else {
@@ -100,6 +129,16 @@ mod tests {
         assert_eq!(def.name, "HVAC_STATUS");
         assert_eq!(signal(def, "off_applied").unwrap().name, "OffApplied");
         assert_eq!(signal(def, "OffApplied").unwrap().name, "OffApplied");
+    }
+
+    #[test]
+    fn heartbeats_from_unnamed_node_ids() {
+        assert_eq!(message_by_id(0x706).unwrap().name, "HEARTBEAT_HVAC");
+        let d = message_by_id(0x70F).unwrap();
+        assert_eq!((d.id, d.name, d.sender), (0x70F, "HEARTBEAT_15", "node 15"));
+        assert!(std::ptr::eq(d, message_by_id(0x70F).unwrap()));
+        assert!(message_by_id(0x123).is_none());
+        assert!(message_by_id(0x700).is_none());
     }
 
     #[test]

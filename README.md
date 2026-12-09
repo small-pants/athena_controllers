@@ -6,7 +6,8 @@ W123 300TD restomod. [SPEC.md](SPEC.md) is the brief.
 ```
 SPEC.md
 crates/athena-logic/   pure decision logic, no_std, host-tested
-nodes/                 one firmware crate per ESP32-C6 node (not yet)
+crates/athena-node/    shared node plumbing: CAN, heartbeat, faults, watchdog, settings
+nodes/demo/            demo node (id 15) proving athena-node on a devkit
 tools/can-sim/         laptop program: play nodes, watch the bus, scripted tests
 ```
 
@@ -23,11 +24,14 @@ Needs the Rust toolchain from `rust-toolchain.toml` (stable, plus the
 riscv32imac target; rustup installs it on first use).
 
 ```sh
-cargo test                     # host crates: athena-logic and can-sim
+cargo test                     # host: athena-logic, athena-node's pure parts, can-sim
 cargo clippy --all-targets -- -D warnings
+cargo clippy -p athena-node -p athena-demo --target riscv32imac-unknown-none-elf -- -D warnings
 ```
 
 `cargo` at the root acts on `default-members`, which lists host crates only;
-node firmware is built for its target separately.
+node firmware is built for its target separately. To flash a node, run
+`cargo run --release` inside its directory (its `.cargo/config.toml` picks
+the target and partition table); see nodes/demo/README.md.
 
 can-sim: see [tools/can-sim/README.md](tools/can-sim/README.md).

@@ -8,15 +8,15 @@
 
 use std::collections::BTreeMap;
 
-use athena_can::{DecodeError, MESSAGES, heartbeat};
+use athena_can::{DecodeError, MessageDef, heartbeat};
 
 use crate::codec;
 use crate::frame::CanFrame;
-use crate::names::snake;
+use crate::names::{self, snake};
 use crate::value;
 
 struct Row {
-    msg: usize,
+    def: &'static MessageDef,
     count: u64,
     last: u64,
     /// When the current period started: the first frame of a multiplexed
@@ -72,10 +72,18 @@ impl Monitor {
             self.bump_unknown((true, f.id), odd("extended ID".into()));
             return;
         };
-        match athena_can::decode(id, f.bytes()) {
-            Err(DecodeError::UnknownId(_)) => {
-                self.bump_unknown((false, f.id), odd("not an Athena message".into()))
-            }
+        let Some(def) = names::message_by_id(id) else {
+            self.bump_unknown((false, f.id), odd("not an Athena message".into()));
+            return;
+        };
+        // Named messages go through athena-can's typed decoder; heartbeats
+        // from other node ids only need the length check.
+        let checked = if athena_can::message_def(id).is_some() {
+            athena_can::decode(id, f.bytes()).map(|_| ())
+        } else {
+            def.check_len(f.bytes())
+        };
+        match checked {
             Err(e) => {
                 let why = describe_error(e);
                 let entry = self.errors.entry(f.id).or_insert_with(|| Odd {
@@ -87,7 +95,7 @@ impl Monitor {
                 entry.frame = *f;
                 entry.why = why;
             }
-            Ok(_) => self.record(id, f, now),
+            Ok(()) => self.record(def, f, now),
         }
     }
 
@@ -98,13 +106,9 @@ impl Monitor {
         e.frame = new.frame;
     }
 
-    fn record(&mut self, id: u16, f: &CanFrame, now: u64) {
-        let Some(msg) = MESSAGES.iter().position(|m| m.id == id) else {
-            return;
-        };
-        let def = &MESSAGES[msg];
-        let row = self.rows.entry(id).or_insert_with(|| Row {
-            msg,
+    fn record(&mut self, def: &'static MessageDef, f: &CanFrame, now: u64) {
+        let row = self.rows.entry(def.id).or_insert_with(|| Row {
+            def,
             count: 0,
             last: now,
             period_start: now,
@@ -133,7 +137,7 @@ impl Monitor {
     /// Is the message with this ID overdue now? Unseen messages aren't.
     pub fn is_stale(&self, id: u16, now: u64) -> bool {
         self.rows.get(&id).is_some_and(|r| {
-            MESSAGES[r.msg]
+            r.def
                 .stale_after_ms()
                 .is_some_and(|limit| now - r.last > limit as u64)
         })
@@ -145,7 +149,7 @@ impl Monitor {
         let Some(id) = f.std_id() else {
             return format!("{t:10.3}  {f}  extended ID");
         };
-        let Some(def) = athena_can::message_def(id) else {
+        let Some(def) = names::message_by_id(id) else {
             return format!("{t:10.3}  {f}  unknown ID");
         };
         match codec::decode(def, f.bytes()) {
@@ -180,10 +184,10 @@ impl Monitor {
         ));
         let field_width = width.saturating_sub(45).max(30);
         for (id, row) in &self.rows {
-            if heartbeat::is_heartbeat_id(*id) {
+            if is_heartbeat(*id) {
                 continue;
             }
-            let def = &MESSAGES[row.msg];
+            let def = &row.def;
             let fields: Vec<String> = def
                 .signals
                 .iter()
@@ -212,19 +216,16 @@ impl Monitor {
             "NODE", "POWER", "RESET REASON", "UPTIME", "FW", "FAULTS", "PERIOD", ""
         ));
         for (id, row) in &self.rows {
-            if !heartbeat::is_heartbeat_id(*id) {
+            if !is_heartbeat(*id) {
                 continue;
             }
             let get = |sig: &athena_can::Signal| -> String {
-                let i = MESSAGES[row.msg]
-                    .signals
-                    .iter()
-                    .position(|x| x.name == sig.name);
+                let i = row.def.signals.iter().position(|x| x.name == sig.name);
                 i.and_then(|i| row.fields[i])
                     .map_or("-".into(), |r| value::display(sig, r))
             };
             let raw = |sig: &athena_can::Signal| -> u64 {
-                MESSAGES[row.msg]
+                row.def
                     .signals
                     .iter()
                     .position(|x| x.name == sig.name)
@@ -233,7 +234,7 @@ impl Monitor {
             };
             s.push_str(&format!(
                 "{:<6} {:<9} {:<18} {:>10} {:>6} {:>6} {:>7} {:<5}\n",
-                MESSAGES[row.msg].sender,
+                row.def.sender,
                 get(&heartbeat::POWER_STATE),
                 get(&heartbeat::RESET_REASON),
                 fmt_uptime(raw(&heartbeat::UPTIME)),
@@ -266,7 +267,7 @@ impl Monitor {
                 let name = odd
                     .frame
                     .std_id()
-                    .and_then(athena_can::message_def)
+                    .and_then(names::message_by_id)
                     .map_or("?", |d| d.name);
                 s.push_str(&format!(
                     "  {:<24} x{:<6} {} ago  {}: {}\n",
@@ -280,6 +281,11 @@ impl Monitor {
         }
         s
     }
+}
+
+/// HEARTBEAT IDs: 0x700 + node id, named or not.
+fn is_heartbeat(id: u16) -> bool {
+    (0x701..=0x7FF).contains(&id)
 }
 
 fn fmt_uptime(s: u64) -> String {
@@ -353,6 +359,22 @@ mod tests {
         for want in ["RUNNING", "watchdog", "1:01:01", "1.2", "3", "100ms"] {
             assert!(line.contains(want), "{want} missing from {line}");
         }
+    }
+
+    #[test]
+    fn heartbeats_from_test_node_ids_are_decoded() {
+        // The athena-node demo runs as node 15: HEARTBEAT 0x70F.
+        let mut f = hb(12);
+        f.id = 0x70F;
+        f.data[0] = 15;
+        let mut m = Monitor::new();
+        m.on_frame(&f, 0);
+        m.on_frame(&f, 100);
+        let out = m.render(150, 160);
+        let line = out.lines().find(|l| l.starts_with("node 15")).unwrap();
+        assert!(line.contains("watchdog") && line.contains("100ms"), "{out}");
+        assert!(!out.contains("UNKNOWN"), "{out}");
+        assert!(m.line(&f, 0).contains("HEARTBEAT_15"));
     }
 
     #[test]

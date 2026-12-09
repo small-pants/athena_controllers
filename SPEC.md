@@ -410,6 +410,8 @@ Each item blocks only the part named; code everything else with the defaults abo
 
 - [ ] **Engine speed signal:** confirm the factory sensor's type and pulses per revolution, and that sharing it doesn't upset the EGR module; the TDC sensor is the fallback.
 
+- [ ] **Wake on CAN traffic:** the ESP32-C6 cannot wake from deep sleep on TWAI; decide between a transceiver with a wake pin (e.g. TJA1145 / TCAN1043), light sleep, or waking only on ignition, door and shore-power lines.
+
 ## Appendix: CAN message byte layouts
 
 These layouts are the single definition of every frame on the bus. The athena-can crate implements them, and any stand-in (such as a local `can_msgs` module in athena\_hvac before it can reach athena\_controllers) must encode and decode exactly the same bits. Generate a .dbc file from the crate so SavvyCAN and can-sim decode the same way.

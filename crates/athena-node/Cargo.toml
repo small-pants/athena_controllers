@@ -1,0 +1,36 @@
+[package]
+name         = "athena-node"
+version      = "0.1.0"
+description  = "Shared plumbing for the Athena ESP32-C6 nodes: CAN, heartbeat, faults, watchdog, reset reason, settings."
+edition.workspace      = true
+rust-version.workspace = true
+
+[features]
+# Turn off when a node brings its own panic handler (tests on target).
+default       = ["panic-handler"]
+panic-handler = []
+
+# The pure modules (fault registry, reset-reason mapping, TX queue policy,
+# supervisor deadlines, freshness, power state, settings validation) build
+# and test on the host. The hardware modules exist only for the ESP32-C6.
+[dependencies]
+athena-can.workspace = true
+heapless = "0.9"
+
+[target.'cfg(target_arch = "riscv32")'.dependencies]
+esp-hal = { version = "~1.0", features = ["defmt", "esp32c6", "unstable"] }
+esp-bootloader-esp-idf = { version = "0.4", features = ["defmt", "esp32c6"] }
+esp-storage = { version = "0.8", features = ["defmt", "esp32c6"] }
+embassy-executor = { version = "0.9", features = ["defmt"] }
+embassy-time = { version = "0.5", features = ["defmt"] }
+embassy-sync = { version = "0.7", features = ["defmt"] }
+embassy-futures = "0.1"
+embassy-embedded-hal = { version = "0.5", default-features = false }
+embedded-can = "0.4"
+sequential-storage = { version = "8", features = ["defmt"] }
+defmt = "1"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic       = "deny"

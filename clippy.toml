@@ -1,0 +1,6 @@
+# Firmware denies unwrap/expect/panic; tests may use them.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests  = true
+# As athena_hvac: flag stack frames over 1 KiB (clippy::large_stack_frames).
+stack-size-threshold = 1024
